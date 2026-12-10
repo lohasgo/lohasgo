@@ -181,6 +181,7 @@
         <label for="nickInput" id="nickLabel"></label>
         <input id="nickInput" type="text" maxlength="12" autocomplete="off">
       </div>
+      <p class="hint">開始遊戲即表示知悉：暱稱、分數、遊玩秒數及成績序號將供活動統計與審核；暱稱及分數將公開於暫定排行榜。請勿輸入真實姓名或聯絡資訊。</p>
       <button class="btn" id="btnStart" disabled></button>
       <button class="btn" id="btnStartShare"></button>
       <div class="copyright">© 2026 城鄉島遊 版權所有</div>
@@ -199,6 +200,7 @@
         <div class="c-small hidden" id="cardCode"></div>
         <div class="c-note" id="cardNote"></div>
       </div>
+      <p id="cloudStatus" class="hint" role="status"></p><button class="btn hidden" id="cloudRetry">重新登錄成績</button>
       <ol class="rules" id="scoreRules"></ol>
       <p class="invite" id="shareInvite"></p>
       <button class="btn" id="btnMain"></button>
@@ -313,7 +315,7 @@ const TEXT = {
   ],
   rewardTitle: '【活動獎勵】',
   startReward:                   // {top} = 前幾名，{oa} = LINE@ 名稱
-    '積分排行榜前 {top} 名可獲得獎勵，遊戲結束後請將「成績畫面」截圖，傳送至「{oa}」官方 LINE@。',
+    '遊戲結束後自動登錄成績。正式得獎名單以主辦單位審核為準，請依規則向「{oa}」官方 LINE@ 申報成績序號。',
   deadline: '排行榜分數回傳統計時間至 {deadline}',   // 只有在下方 RANK_DEADLINE 有填時才會顯示
   gameEnd: '遊戲開放至 {end} 止',                   // 只有在下方 GAME_END 有填時才會顯示
   nickLabel: '暱稱',
@@ -327,8 +329,8 @@ const TEXT = {
   cardTitle: '城鄉尋味號-回味再出發',   // 成績卡最上方的標題
   cardCode: '驗證碼：',
   cardNote:                      // 成績卡最下方的說明，截圖時會一起被截進去（換行請直接按 Enter）
-`積分排行榜前 {top} 名可獲得實質獎勵！
-請截圖此畫面，傳送至「{oa}」官方 LINE@。`,
+`正式得獎名單以主辦單位審核為準。
+請將已登錄的成績序號傳送至「{oa}」官方 LINE@。`,
   lineBtn: '前往「{oa}」回傳分數',
   shareBtn: '分享',
   rankBtn: '排行榜',
@@ -354,19 +356,20 @@ const TEXT = {
   // --- 排行榜（預設不顯示，見 SHOW_RANK_BTN）---
   rankTitle: '排行榜 Top {top}',
   rankNote:
-    '這裡顯示的是「這支手機／這台電腦」上的最高紀錄。全體玩家的排名，以「{oa}」官方 LINE@ 收到的成績截圖為準。',
+    '全體遊戲場次暫定排名（可重複暱稱），不等於正式得獎名單。',
   rankEmpty: '還沒有紀錄，先來玩一場吧！',
   rankPts: '分',
 
   // --- 結束／過關頁：邀請分享（顯示在成績卡下方，不會被截進成績圖）---
   scoreRules: [                  // 分數回傳說明（顯示在成績卡下方，不會被截進成績圖；不需要就清空 []）
-    '每個 LINE 帳號限回傳一次分數，以首次回傳紀錄為準，重複回傳恕不採計。',
+    '每個 LINE 帳號限申報一次領獎成績，以首次申報的有效成績序號為準。',
     '分數回傳時間以主辦單位系統顯示時間為準，請於活動指定時間內完成回傳。',
   ],
   shareInvite: '歡迎分享你的旅程照片或故事，讓更多人一起認識城鄉尋味號，回味再出發！',
 };
 
 // ===== 活動／獎勵設定 =====
+const CLOUD_URL = 'https://script.google.com/macros/s/AKfycbwyl0Ld5e1gj3dNyI7-1Qf_uZFCCT1edScSvjYvKRqHsiVjshfMSWEVLOm_5SBwmrhJHw/exec'; // 貼上 Apps Script 部署的 /exec 網址
 const REWARD_TOP_N = 15;                  // 實質獎勵：積分排行榜前幾名
 const LINE_OA_NAME = '城鄉島遊';           // 官方 LINE@ 名稱（會顯示在文案裡）
 const LINE_OA_URL  = 'https://line.me/R/ti/p/@664pnqdf';                  // 官方 LINE@ 連結（例如 https://lin.ee/xxxxxxx ，放在兩個單引號中間）。留空會提示尚未設定
@@ -375,7 +378,7 @@ const SHARE_URL    = '';                  // 分享出去的遊戲網址。留�
 const GAME_END = '';              // 遊戲開放截止日；留空 = 不顯示
 const RANK_DEADLINE = '2026/12/31';                 // 排行截止日（例如 '2026/12/31'）。有填的話，開始頁與成績卡會顯示「排行統計至 …」；留空 = 不顯示
 const SHOW_CODE = false;                  // 成績卡是否顯示驗證碼（預設不顯示）
-const SHOW_RANK_BTN = false;              // 結束畫面是否顯示「排行榜」按鈕（本機紀錄，預設不顯示）
+const SHOW_RANK_BTN = true;              // 結束畫面是否顯示「排行榜」按鈕（本機紀錄，預設不顯示）
 const SHOW_FEEDBACK_BTN = false;          // 結束畫面是否顯示「旅程回饋」按鈕（改由 LINE@ 自動回覆收集，預設不顯示）
 
 // 「旅程回饋」按鈕要開啟的網址（貼上 Google 表單的連結，放在兩個單引號中間）。留空的話按下去會提示尚未設定。
@@ -444,8 +447,8 @@ const HULL_MAX_VERTS = 14;    // 碰撞多邊形最多幾個角（愈多愈貼�
 const HULL_SCALE = 1.0;       // 碰撞形狀相對圖片的大小（0.95 = 稍微內縮一點，視覺上比較不卡）
 
 // ===== 測試用：在網址最後面加上這些就會啟動 =====
-const TEST_MODE = location.search.includes('test');    // ?test  → 會掉大顆的元素，方便測試過關
-const DEBUG = location.search.includes('debug');       // ?debug → 畫出每顆元素真正的碰撞形狀（紅線）
+const TEST_MODE = false;    // ?test  → 會掉大顆的元素，方便測試過關
+const DEBUG = false;       // ?debug → 畫出每顆元素真正的碰撞形狀（紅線）
 
 // ===== 手感 =====
 const MAX_DROP_LEVEL = TEST_MODE ? FRUITS.length - 2 : 3;     // 一開始會掉落的最大等級（0 = 最小的那種）
@@ -847,7 +850,7 @@ function saveRecord(win) {
   if (!runId) return;
   const recs = loadRecords();
   const i = recs.findIndex(r => r.id === runId);
-  const rec = { id: runId, nick: getNick(), score, time: Date.now(), win: !!(win || (i >= 0 && recs[i].win)) };
+  const rec = { id: runId, nick: getNick(), score, time: Date.now(), seconds: Math.min(TIME_LIMIT, Math.ceil(TIME_LIMIT - timeLeft)), win: !!(win || (i >= 0 && recs[i].win)) };
   if (i >= 0) recs[i] = rec; else recs.push(rec);
   recs.sort((a, b) => b.score - a.score || a.time - b.time);
   storeRecords(recs);
@@ -858,6 +861,38 @@ function rankOf(rec) {
   const i = recs.findIndex(r => r.id === rec.id);
   return { rank: i + 1, total: recs.length };
 }
+
+// ===== 雲端紀錄 =====
+function newRunId() { return crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,'0')).join(''); }
+async function cloudRequest(rec) {
+  if (!CLOUD_URL) throw Error('尚未設定 Apps Script 網址');
+  const url = new URL(CLOUD_URL);
+  if (!rec) url.searchParams.set('_', Date.now());
+  const response = await fetch(url.toString(), rec ? {method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(rec),credentials:'omit',redirect:'follow'} : {credentials:'omit',redirect:'follow'});
+  if (!response.ok) throw Error('網路服務暫時無法使用');
+  const data = await response.json();
+  if (!data.ok) throw Error(data.error || '登錄失敗');
+  return data;
+}
+async function submitCloud(rec) {
+  if (!rec) return;
+  $('cloudRetry').classList.add('hidden');
+  $('cloudStatus').textContent = '成績登錄中…';
+  $('btnMain').disabled = true;
+  $('btnLine').disabled = true;
+  try {
+    const result = await cloudRequest(rec);
+    $('cloudStatus').textContent = '已登錄！成績序號：' + result.code;
+    $('cardCode').textContent = '成績序號：' + result.code;
+    $('cardCode').classList.remove('hidden');
+    rec.cloudCode = result.code;
+    $('btnLine').disabled = false;
+  } catch(e) {
+    $('cloudStatus').textContent = '未確認登錄：' + e.message + '。請重試後再離開。';
+    $('cloudRetry').classList.remove('hidden');
+  } finally { $('btnMain').disabled = false; }
+}
+$('cloudRetry').addEventListener('click',()=>submitCloud(lastRec));
 
 // ===== 畫面切換 =====
 const overlay = $('overlay');
@@ -882,7 +917,7 @@ function hideOverlay() {
 $('btnStart').addEventListener('click', () => {
   if (!ready) return;
   try { localStorage.setItem('nick', $('nickInput').value.trim()); } catch (e) {}
-  if (!started) { started = true; runId = Date.now(); }
+  if (!started) { started = true; runId = newRunId(); }
   hideOverlay();
 });
 
@@ -900,9 +935,11 @@ function showEnd(mode) {
   paused = true;
   saveRecord(mode === 'win');
   $('endTitle').textContent = mode === 'win' ? TEXT.win : (mode === 'time' ? TEXT.timeUp : TEXT.gameOver);
+  $('btnLine').disabled = true;
   $('btnMain').textContent = mode === 'win' ? TEXT.keepPlaying : TEXT.again;
   renderCard();
   showView('end');
+  if (mode === 'win') { $('cloudStatus').textContent = '尚未結束，繼續遊玩後才會登錄最終成績。'; $('cloudRetry').classList.add('hidden'); } else { submitCloud(lastRec); }
 }
 $('btnMain').addEventListener('click', () => {
   if (endMode === 'over' || endMode === 'time') { restart(); }
@@ -932,10 +969,13 @@ function openLine() {
 }
 
 // 排行榜（本機）
-function renderRank() {
+async function renderRank() {
   const box = $('rankList');
   box.innerHTML = '';
-  const recs = loadRecords().slice(0, REWARD_TOP_N);
+  box.textContent = '載入雲端排行榜…';
+  let recs;
+  try { if (!CLOUD_URL) throw Error('尚未設定雲端網址'); const data = await cloudRequest(); recs = data.records; } catch(e) { box.textContent = '無法載入排行榜：' + e.message; return; }
+  box.textContent = '';
   if (!recs.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = TEXT.rankEmpty; box.appendChild(d); return; }
   recs.forEach((r, i) => {
     const row = document.createElement('div');
@@ -1038,7 +1078,7 @@ function makeCardBlob() {
       let y = 510;
       g.fillText(fmtDate(rec.time), cw / 2, y); y += 46;
       dateInfo.forEach(t => { g.fillText(t, cw / 2, y); y += 46; });
-      if (SHOW_CODE) { g.fillText(TEXT.cardCode + makeCode(rec.id + '|' + rec.nick + '|' + rec.score + '|' + rec.time), cw / 2, y); y += 46; }
+      if (rec.cloudCode) { g.fillText('成績序號：' + rec.cloudCode, cw / 2, y); y += 46; }
       y += 6;
       g.strokeStyle = cssVar('--card-border') || '#52841F'; g.lineWidth = 3; g.setLineDash([12, 8]);
       g.beginPath(); g.moveTo(80, y); g.lineTo(cw - 80, y); g.stroke(); g.setLineDash([]);
@@ -1168,7 +1208,7 @@ function restart() {
   ghosts = [];
   mergePairs = [];
   lastRec = null;
-  runId = Date.now();
+  runId = newRunId();
   currentLevel = randLevel();
   nextLevel = randLevel();
 }
